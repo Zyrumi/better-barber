@@ -3,6 +3,8 @@
 package-as: BetterBarber
 
 ignore:
+  - tools
+  - art
   - CURSEFORGE.md
   - .gitignore
   - .github

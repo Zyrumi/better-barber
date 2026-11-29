@@ -1,6 +1,7 @@
--- Turns an RGB color (0-1 per channel) into a short plain-English name.
--- Works in OKLab/OKLCH, which follows how bright and how colorful people
--- actually see a color, so "dark red" and "brown" land where they should.
+-- Turns an RGB color (0-1 per channel) into a short plain-English name, using the
+-- words people chose in the XKCD color survey (Survey.lua): the nearest survey colors
+-- vote on the color word, and "dark"/"light" comes from where the survey put them.
+-- Distances are measured in OKLab, which follows how different two colors look.
 
 local _, ns = ...
 
@@ -19,159 +20,141 @@ local function Cbrt(x)
 	return x ^ (1 / 3)
 end
 
--- Returns lightness (0-1), chroma (0 = grey, ~0.3 = very vivid) and hue in degrees.
-function ns.OKLCH(r, g, b)
+local function OKLab(r, g, b)
 	r, g, b = ToLinear(r), ToLinear(g), ToLinear(b)
 	local l = Cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
 	local m = Cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
 	local s = Cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-	local L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
-	local A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
-	local B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+	return 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+		1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+		0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+end
+
+-- Returns lightness (0-1), chroma (0 = grey, ~0.3 = very vivid) and hue in degrees.
+function ns.OKLCH(r, g, b)
+	local L, A, B = OKLab(r, g, b)
 	return L, sqrt(A * A + B * B), deg(atan2(B, A)) % 360
 end
 
-local function Family(h)
-	if h >= 345 or h < 42 then return "red" end
-	if h < 75 then return "orange" end
-	if h < 120 then return "yellow" end
-	if h < 170 then return "green" end
-	if h < 212 then return "teal" end
-	if h < 280 then return "blue" end
-	if h < 315 then return "purple" end
-	return "magenta"
+---------------------------------------------------------------------------
+-- Survey vote
+
+local K = 7 -- survey colors that vote
+local GREYS = { grey = true, black = true, white = true }
+local points
+
+local function Points()
+	if points then return points end
+	points = {}
+	for _, entry in ipairs(ns.SURVEY or {}) do
+		local h, fam, tone = entry:match("^(%x+) (%a+) ?(%a?)$")
+		if h then
+			local L, A, B = OKLab(tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255)
+			points[#points + 1] = { L, A, B, fam }
+		end
+	end
+	return points
 end
 
-local function Grey(L)
-	if L < 0.22 then return "Black" end
-	if L < 0.42 then return "Dark grey" end
-	if L < 0.66 then return "Grey" end
-	if L < 0.9 then return "Light grey" end
-	return "White"
+-- Color words ranked by vote: { { word, weight }, ... }, strongest first.
+local function Vote(L, A, B)
+	local near = {}
+	for _, p in ipairs(Points()) do
+		local dl, da, db = p[1] - L, p[2] - A, p[3] - B
+		local d = dl * dl + da * da + db * db
+		if #near < K or d < near[#near].d then
+			local i = #near + 1
+			if i > K then i = K end
+			near[i] = { d = d, fam = p[4] }
+			while i > 1 and near[i].d < near[i - 1].d do
+				near[i], near[i - 1] = near[i - 1], near[i]
+				i = i - 1
+			end
+		end
+	end
+	local weight, order = {}, {}
+	for _, n in ipairs(near) do
+		if not weight[n.fam] then
+			weight[n.fam] = 0
+			order[#order + 1] = n.fam
+		end
+		weight[n.fam] = weight[n.fam] + 1 / (sqrt(n.d) + 0.02)
+	end
+	local ranked = {}
+	for _, fam in ipairs(order) do
+		ranked[#ranked + 1] = { fam, weight[fam] }
+	end
+	table.sort(ranked, function(a, b) return a[2] > b[2] end)
+	return ranked
 end
 
-local MUTED = {
-	red = "grey-pink", magenta = "grey-pink", purple = "grey-purple",
-	blue = "grey-blue", teal = "grey-teal", green = "grey-green",
-}
-
-local function Muted(L, C, h, fam)
-	-- Warm colors with some color left read as brown, not grey, when dark.
-	if C >= 0.04 and L < 0.6 and h < 85 and (fam == "orange" or fam == "yellow" or (fam == "red" and h >= 15)) then
-		return L < 0.4 and "Dark brown" or "Brown"
-	end
-	if fam == "yellow" and h >= 85 and L < 0.68 then
-		return L < 0.42 and "Dark grey-olive" or "Grey-olive"
-	end
-	if fam == "orange" or fam == "yellow" then
-		if L >= 0.9 then return "Cream" end
-		if L >= 0.68 then return "Beige" end
-		if L >= 0.42 then return "Grey-brown" end
-		return "Dark grey-brown"
-	end
-	if (fam == "red" or fam == "magenta") and L < 0.5 then
-		return L < 0.36 and "Dark grey-brown" or "Grey-brown"
-	end
-	local word = MUTED[fam]
-	if L < 0.42 then return "Dark " .. word end
-	if L >= 0.82 then return "Light " .. word end
-	return word:sub(1, 1):upper() .. word:sub(2)
+local function Capital(s)
+	return s:sub(1, 1):upper() .. s:sub(2)
 end
 
-local function Vivid(L, C, h, fam)
-	if fam == "red" then
-		if L >= 0.88 then return "Light pink" end
-		-- Bluish reds (hot pink, rose) read as pink sooner.
-		if L >= 0.74 or (h >= 345 and L >= 0.65) then return "Pink" end
-		if L < 0.45 then return "Dark red" end
-		return "Red"
-	elseif fam == "orange" then
-		if L < 0.4 then return "Dark brown" end
-		if L < 0.62 then return "Brown" end
-		if L >= 0.8 and C < 0.13 then return "Peach" end
-		if C < 0.12 then return "Light brown" end
-		return "Orange"
-	elseif fam == "yellow" then
-		if L < 0.5 then return "Dark olive" end
-		if L < 0.65 then return h < 85 and "Golden brown" or "Olive" end
-		if h < 95 and L >= 0.8 and C < 0.13 then return "Sand" end
-		if h < 95 and L < 0.86 then return "Gold" end
-		if L >= 0.9 and C < 0.1 then return "Pale yellow" end
-		return "Yellow"
-	elseif fam == "green" then
-		if L < 0.45 then return "Dark green" end
-		if L >= 0.82 then return "Light green" end
-		return "Green"
-	elseif fam == "teal" then
-		if L < 0.45 then return "Dark teal" end
-		if L >= 0.82 then return "Light teal" end
-		return "Teal"
-	elseif fam == "blue" then
-		if L < 0.42 then return "Dark blue" end
-		if L >= 0.72 then return "Light blue" end
-		return "Blue"
-	elseif fam == "purple" then
-		if L < 0.42 then return "Dark purple" end
-		if L >= 0.72 then return "Lavender" end
-		return "Purple"
+-- Full description of a color: name, its color word and the ranked vote.
+local cache = {}
+local function Describe(r, g, b)
+	local key = string.format("%.4f %.4f %.4f", r, g, b)
+	if cache[key] then return cache[key] end
+	local L, A, B = OKLab(r, g, b)
+	local C = sqrt(A * A + B * B)
+	local ranked = Vote(L, A, B)
+	local top = ranked[1] or { "grey", 1 }
+	local second = ranked[2]
+	local base = top[1]
+	-- Close to a grey: "Grey-blue", "Grey-brown".
+	if second and second[2] >= 0.75 * top[2] then
+		if top[1] == "grey" and not GREYS[second[1]] then
+			base = "grey-" .. second[1]
+		elseif second[1] == "grey" and not GREYS[top[1]] then
+			base = "grey-" .. top[1]
+		end
 	end
-	-- magenta
-	if L < 0.45 then return "Plum" end
-	if L >= 0.85 then return "Light pink" end
-	if C >= 0.2 and L < 0.8 then return "Magenta" end
-	if L >= 0.55 then return "Pink" end
-	return "Magenta"
+	local tone = ""
+	local cut = ns.SURVEY_TONES and ns.SURVEY_TONES[top[1]]
+	if cut then
+		if cut[1] and L < cut[1] then
+			tone = "Dark "
+		elseif cut[2] and L > cut[2] and C <= cut[3] then
+			tone = "Light "
+		end
+	end
+	local d = { name = tone ~= "" and (tone .. base) or Capital(base), fam = top[1], base = base, ranked = ranked, L = L, C = C }
+	cache[key] = d
+	return d
 end
 
 function ns.ColorName(r, g, b)
-	local L, C, h = ns.OKLCH(r, g, b)
-	if C < 0.025 then
-		return Grey(L)
-	end
-	local fam = Family(h)
-	-- Warm colors look washed out sooner, so they count as muted a bit longer.
-	local mutedBelow = (fam == "orange" or fam == "yellow") and 0.07 or 0.06
-	if C < mutedBelow then
-		return Muted(L, C, h, fam)
-	end
-	return Vivid(L, C, h, fam)
+	return Describe(r, g, b).name
 end
 
 ---------------------------------------------------------------------------
 -- Unique names within one list
 --
--- Colors that share a name first get a hue word from the neighboring color
--- ("Red-brown", "Yellow-orange"). If that still doesn't tell them apart they
--- are compared with each other: "Teal (lighter)", "Teal (darker)".
+-- Colors that share a name first get the runner-up word from their vote
+-- ("Orange-brown", "Yellow-brown"). If that still doesn't tell them apart
+-- they are compared with each other: "Brown (lighter)", "Brown (darker)".
 
-local RANGE = {
-	red = { 345, 42 }, orange = { 42, 75 }, yellow = { 75, 120 }, green = { 120, 170 },
-	teal = { 170, 212 }, blue = { 212, 280 }, purple = { 280, 315 }, magenta = { 315, 345 },
+local TINT = {
+	red = "red", pink = "pink", orange = "orange", peach = "orange", yellow = "yellow", gold = "yellow",
+	green = "green", olive = "olive", teal = "teal", blue = "blue", purple = "purple", magenta = "pink",
+	brown = "brown",
 }
-local NEIGHBOR = {
-	red = { "pink", "orange" }, orange = { "red", "yellow" }, yellow = { "orange", "green" },
-	green = { "yellow", "blue" }, teal = { "green", "blue" }, blue = { "teal", "purple" },
-	purple = { "blue", "pink" }, magenta = { "purple", "red" },
-}
-local NO_TINT = { grey = true, black = true, white = true }
 
--- name with a hue word in front of its last word, or nil when the hue sits mid-family.
-local function Tinted(name, L, C, h)
-	if C < 0.03 or name:find("/", 1, true) then return nil end
-	local fam = Family(h)
-	local r = RANGE[fam]
-	local pos = ((h - r[1]) % 360) / ((r[2] - r[1]) % 360)
-	local tint = (pos < 0.33 and NEIGHBOR[fam][1]) or (pos > 0.67 and NEIGHBOR[fam][2]) or nil
-	if not tint then return nil end
-	local prefix, core = name:match("^(.-)(%a+)$")
-	if not core or prefix:sub(-1) == "-" or NO_TINT[core:lower()] or core:lower() == tint then
-		return nil
+-- name with the runner-up color word in front of its last word, or nil.
+local function Tinted(it)
+	-- Greys can get one too ("Blue-grey"); black and white can't.
+	if it.name:find("/", 1, true) or it.base:find("-", 1, true) or it.fam == "black" or it.fam == "white" then return nil end
+	local own = TINT[it.fam]
+	for i = 2, #it.ranked do
+		local tint = TINT[it.ranked[i][1]]
+		if tint and tint ~= own then
+			local prefix = it.name:match("^(Dark )") or it.name:match("^(Light )") or ""
+			local word = tint .. "-" .. it.base
+			return prefix ~= "" and (prefix .. word) or Capital(word)
+		end
 	end
-	local word = tint .. "-" .. core:lower()
-	if prefix == "" then
-		word = word:sub(1, 1):upper() .. word:sub(2)
-	end
-	return prefix .. word
 end
 
 local LIGHT_WORDS = {
@@ -230,15 +213,16 @@ function ns.NameList(choices)
 	for index, choice in ipairs(choices or {}) do
 		local c1 = choice.swatchColor1 or choice.swatchColor2
 		if c1 and choice.id then
-			local L, C, h = ns.OKLCH(c1:GetRGB())
-			items[#items + 1] = { id = choice.id, index = index, L = L, C = C, h = h, name = ns.ChoiceColorName(choice) }
+			local d = Describe(c1:GetRGB())
+			items[#items + 1] = { id = choice.id, index = index, L = d.L, C = d.C, fam = d.fam, base = d.base,
+				ranked = d.ranked, name = ns.ChoiceColorName(choice) }
 		end
 	end
 	-- Step 1: hue words for colors that share a name.
 	for _, group in ipairs(Groups(items)) do
 		local tinted = {}
 		for i, it in ipairs(group) do
-			tinted[i] = Tinted(it.name, it.L, it.C, it.h) or it.name
+			tinted[i] = Tinted(it) or it.name
 		end
 		local allSame = true
 		for i = 2, #tinted do

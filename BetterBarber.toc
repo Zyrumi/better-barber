@@ -5,8 +5,10 @@
 ## Version: 1.0.0
 ## IconTexture: Interface\Icons\INV_Misc_Gem_Variety_01
 ## SavedVariables: BetterBarberDB
+## X-Curse-Project-ID: 1840719
 
 Core.lua
+Survey.lua
 ColorName.lua
 Colors.lua
 Locks.lua

@@ -1,3 +1,4 @@
 *.zip
 CLEANROOM.md
 .release/
+__pycache__/
