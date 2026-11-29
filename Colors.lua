@@ -1,8 +1,7 @@
--- Adds color names to the barber shop:
+-- Color names in the barber shop:
 --   * after every color blob in an open color list
 --   * next to the option title ("Hair Color  Red") for the color you have picked
--- Hooks Blizzard_CustomizationUI, which draws both. That addon loads on demand,
--- so it is loaded at login and hooked before the barber shop builds any frames.
+-- Hooks Blizzard_CustomizationUI, which draws both (Core loads it at login).
 
 local _, ns = ...
 
@@ -109,9 +108,7 @@ local function OnSetupOption(self, optionData)
 	tag:Show()
 end
 
-local function Hook()
-	if ns.hooked or not CustomizationElementDetailsMixin then return end
-	ns.hooked = true
+ns.OnCustomizeUI(function()
 	hooksecurefunc(CustomizationElementDetailsMixin, "Init", OnDetailsInit)
 	hooksecurefunc(CustomizationElementDetailsMixin, "AdjustWidth", OnAdjustWidth)
 	hooksecurefunc(CustomizationElementDetailsMixin, "UpdateFontColors", SyncColor)
@@ -121,23 +118,5 @@ local function Hook()
 	end
 	if CustomizationDropdownWithSteppersAndLabelMixin then
 		hooksecurefunc(CustomizationDropdownWithSteppersAndLabelMixin, "SetupOption", OnSetupOption)
-	end
-end
-
-local CUSTOMIZE = "Blizzard_CustomizationUI"
-local loader = CreateFrame("Frame")
-loader:RegisterEvent("PLAYER_LOGIN")
-loader:RegisterEvent("ADDON_LOADED")
-loader:SetScript("OnEvent", function(self, event, addon)
-	if event == "PLAYER_LOGIN" then
-		if not C_AddOns.IsAddOnLoaded(CUSTOMIZE) then
-			C_AddOns.LoadAddOn(CUSTOMIZE)
-		end
-		Hook()
-	elseif addon == CUSTOMIZE then
-		Hook()
-	end
-	if ns.hooked then
-		self:UnregisterAllEvents()
 	end
 end)

@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Better Barber
+## Notes: Barber shop helper: color names on every color, saved looks you can load on any character of the same race, locks for the dice, undo and a look card.
+## Author: Zyrumi
+## Version: 1.0.0
+## IconTexture: Interface\Icons\INV_Misc_Gem_Variety_01
+## SavedVariables: BetterBarberDB
+
+Core.lua
+ColorName.lua
+Colors.lua
+Locks.lua
+Looks.lua

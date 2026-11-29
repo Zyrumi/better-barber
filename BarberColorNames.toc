@@ -1,9 +1,0 @@
-## Interface: 16001
-## Title: Barber Color Names
-## Notes: Writes a plain color name next to every color in the barber shop, so you don't have to tell the color blobs apart by eye.
-## Author: Zyrumi
-## Version: 1.0.0
-## IconTexture: Interface\Icons\INV_Misc_Gem_Variety_01
-
-ColorName.lua
-Barber.lua
