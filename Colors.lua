@@ -23,14 +23,18 @@ local function SyncColor(details)
 	end
 end
 
--- Right edge of the number + blob, from the sizes Blizzard gives them.
+-- Where names start: after the number and the widest blob a list can have
+-- (a two-tone blob reaches furthest), so every name in a list lines up.
 local function SwatchRight(details)
 	local number = details.SelectionNumber:GetWidth()
-	local right = number + details.ColorSwatch1:GetWidth()
-	if details.ColorSwatch2:IsShown() then
-		right = math.max(right, number + 18 + details.ColorSwatch2:GetWidth())
-	end
-	return right
+	return number + math.max(details.ColorSwatch1:GetWidth(), 18 + details.ColorSwatch2:GetWidth())
+end
+
+-- choiceID -> name, filled per option so names are unique within each list.
+ns.listNames = {}
+
+local function NameFor(choiceData)
+	return choiceData and (ns.listNames[choiceData.id] or ns.ChoiceColorName(choiceData))
 end
 
 local function StringWidth(fs)
@@ -44,7 +48,7 @@ end
 -- current pick (selectable = false) is too narrow, so it gets the title tag instead.
 local function OnDetailsInit(self, choiceData, index, _, _, hasALockedChoice)
 	if not self.selectable then return end
-	local name = index and ns.ChoiceColorName(choiceData)
+	local name = index and NameFor(choiceData)
 	if not name then
 		if self.bcnLabel then self.bcnLabel:Hide() end
 		self.bcnWidth = nil
@@ -88,11 +92,17 @@ local function OnElementHover(button)
 	SyncColor(button and button.SelectionDetails)
 end
 
--- Title tag for the color currently picked.
+-- Names for the whole list (runs before the list can be opened), then the
+-- title tag for the color currently picked.
 local function OnSetupOption(self, optionData)
+	if optionData and optionData.choices then
+		for id, name in pairs(ns.NameList(optionData.choices)) do
+			ns.listNames[id] = name
+		end
+	end
 	local choice = optionData and optionData.currentChoiceIndex and optionData.choices
 		and optionData.choices[optionData.currentChoiceIndex]
-	local name = ns.ChoiceColorName(choice)
+	local name = NameFor(choice)
 	local tag = self.bcnTag
 	if not name or not self.Label then
 		if tag then tag:Hide() end

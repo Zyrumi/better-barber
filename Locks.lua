@@ -25,10 +25,19 @@ local function Tooltip(button)
 	return GameTooltip
 end
 
--- Locked = solid icon, unlocked = faint icon; the tooltip says which in words.
+-- Locked = full size and bright, unlocked = smaller and very faint, so the two
+-- differ in size and brightness, not color. The tooltip says which in words.
 local function Refresh(button)
 	local locked = ns.IsLocked(button.optionID)
-	button.icon:SetAlpha(locked and 1 or 0.3)
+	button.icon:ClearAllPoints()
+	button.icon:SetPoint("CENTER")
+	if locked then
+		button.icon:SetSize(20, 20)
+		button.icon:SetAlpha(1)
+	else
+		button.icon:SetSize(14, 14)
+		button.icon:SetAlpha(0.2)
+	end
 	button.icon:SetDesaturated(not locked)
 end
 
@@ -57,7 +66,6 @@ local function OnSetupOption(self, optionData)
 		button:SetPoint("BOTTOMRIGHT", self.IncrementButton, "TOPRIGHT", -2, 4)
 		button.icon = button:CreateTexture(nil, "ARTWORK")
 		button.icon:SetAtlas(LOCK_ATLAS)
-		button.icon:SetAllPoints()
 		button:SetScript("OnClick", OnClick)
 		button:SetScript("OnEnter", ShowTip)
 		button:SetScript("OnLeave", function(b) Tooltip(b):Hide() end)

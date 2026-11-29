@@ -10,7 +10,7 @@ Barber shop helper for Forever: color names on every color blob, saved looks, lo
 
 ### Color names
 
-The barber shop shows hair, skin and other colors as paint blobs with only a number. Better Barber writes a short plain name after every blob, like "Brown", "Red", "Light blue" or "Grey-pink", and shows the name of your current color next to each option's title. The names come from the color the game itself uses for each blob, so they don't depend on how your screen or eyes show it. Each name is one basic color with "light", "dark" or "grey" in front when that fits, and two-tone blobs show both names.
+The barber shop shows hair, skin and other colors as paint blobs with only a number. Better Barber writes a short plain name after every blob, like "Brown", "Red", "Light blue" or "Grey-pink", and shows the name of your current color next to each option's title. The names come from the color the game itself uses for each blob, so they don't depend on how your screen or eyes show it. Each name is one basic color with "light", "dark" or "grey" in front when that fits, and two-tone blobs show both names. No two colors in a list share a name: similar ones get a word for what sets them apart, like "Red-brown" and "Yellow-brown", or "Teal (lighter)" and "Teal (darker)".
 
 ### Saved looks
 
