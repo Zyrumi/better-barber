@@ -42,16 +42,18 @@ end
 local K = 7 -- survey colors that vote
 local GREYS = { grey = true, black = true, white = true }
 local ACHROMATIC = 0.025 -- chroma below which a color reads as grey, white or black
+local CLEARLY_COLORED = 0.06 -- chroma from which a color is never just "Grey"
 local points
 
 local function Points()
 	if points then return points end
 	points = {}
 	for _, entry in ipairs(ns.SURVEY or {}) do
-		local h, fam, tone = entry:match("^(%x+) (%a+) ?(%a?)$")
+		local h, fam, rest = entry:match("^(%x+) (%a+) ?(.*)$")
 		if h then
+			local mod = rest:match("^[%-dl] (%a+)$")
 			local L, A, B = OKLab(tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255)
-			points[#points + 1] = { L, A, B, fam }
+			points[#points + 1] = { L, A, B, fam, mod }
 		end
 	end
 	return points
@@ -66,7 +68,7 @@ local function Vote(L, A, B)
 		if #near < K or d < near[#near].d then
 			local i = #near + 1
 			if i > K then i = K end
-			near[i] = { d = d, fam = p[4] }
+			near[i] = { d = d, fam = p[4], mod = p[5] }
 			while i > 1 and near[i].d < near[i - 1].d do
 				near[i], near[i - 1] = near[i - 1], near[i]
 				i = i - 1
@@ -74,12 +76,18 @@ local function Vote(L, A, B)
 		end
 	end
 	local weight, order = {}, {}
-	for _, n in ipairs(near) do
-		if not weight[n.fam] then
-			weight[n.fam] = 0
-			order[#order + 1] = n.fam
+	local function Add(fam, w)
+		if not weight[fam] then
+			weight[fam] = 0
+			order[#order + 1] = fam
 		end
-		weight[n.fam] = weight[n.fam] + 1 / (sqrt(n.d) + 0.02)
+		weight[fam] = weight[fam] + w
+	end
+	for _, n in ipairs(near) do
+		local w = 1 / (sqrt(n.d) + 0.02)
+		Add(n.fam, w)
+		-- "greeny blue" also counts half for green.
+		if n.mod then Add(n.mod, w / 2) end
 	end
 	local ranked = {}
 	for _, fam in ipairs(order) do
@@ -102,19 +110,30 @@ local function Describe(r, g, b)
 	local C = sqrt(A * A + B * B)
 	local ranked = Vote(L, A, B)
 	-- Almost no color left: the survey is thin there and its votes are noise,
-	-- so these are named by lightness only.
-	if C < ACHROMATIC then
+	-- so these are named by lightness only, without a hue word. Very light
+	-- colors look white sooner, so a faint tint still counts as white there.
+	if C < ACHROMATIC or (L >= 0.93 and C < 0.04) then
 		local fam, name = "grey", "Grey"
 		if L < 0.2 then fam, name = "black", "Black"
 		elseif L < 0.505 then name = "Dark grey"
 		elseif L >= 0.93 then fam, name = "white", "White"
 		elseif L > 0.766 then name = "Light grey" end
-		local d = { name = name, fam = fam, base = fam, ranked = ranked, L = L, C = C, A = A, B = B }
+		local d = { name = name, fam = fam, base = fam, ranked = {}, L = L, C = C, A = A, B = B }
 		cache[key] = d
 		return d
 	end
 	local top = ranked[1] or { "grey", 1 }
 	local second = ranked[2]
+	-- Too colorful to be a plain grey: the strongest color word leads, and the grey
+	-- vote can still make it "Grey-teal" below.
+	if top[1] == "grey" and C >= CLEARLY_COLORED then
+		for i = 2, #ranked do
+			if not GREYS[ranked[i][1]] then
+				top, second = ranked[i], ranked[1]
+				break
+			end
+		end
+	end
 	local base = top[1]
 	-- Close to a grey: "Grey-blue", "Grey-brown".
 	if second and second[2] >= 0.75 * top[2] then
@@ -149,10 +168,12 @@ end
 -- ("Orange-brown", "Yellow-brown"). If that still doesn't tell them apart
 -- they are compared with each other: "Brown (lighter)", "Brown (darker)".
 
+local MIN_TINT = 0.25 -- runner-up needs this share of the top vote to tint a name
+
 local TINT = {
 	red = "red", pink = "pink", orange = "orange", peach = "orange", yellow = "yellow", gold = "yellow",
 	green = "green", olive = "olive", teal = "teal", blue = "blue", purple = "purple", magenta = "pink",
-	brown = "brown",
+	brown = "brown", grey = "grey",
 }
 
 -- name with the runner-up color word in front of its last word, or nil.
@@ -160,9 +181,13 @@ local function Tinted(it)
 	-- Greys can get one too ("Blue-grey"); black and white can't.
 	if it.name:find("/", 1, true) or it.base:find("-", 1, true) or it.fam == "black" or it.fam == "white" or it.fam == "skin" then return nil end
 	local own = TINT[it.fam]
+	local top = it.ranked[1] and it.ranked[1][2] or 0
 	for i = 2, #it.ranked do
 		local tint = TINT[it.ranked[i][1]]
-		if tint and tint ~= own then
+		-- Only a word with real support; a lone far-off survey color is noise.
+		-- "Grey-" only for colors that really are greyish.
+		if tint == "grey" and it.C >= CLEARLY_COLORED then tint = nil end
+		if tint and tint ~= own and it.ranked[i][2] >= MIN_TINT * top then
 			local prefix = it.name:match("^(Dark )") or it.name:match("^(Light )") or ""
 			local word = tint .. "-" .. it.base
 			return prefix ~= "" and (prefix .. word) or Capital(word)
@@ -257,12 +282,14 @@ local DEPTH = {
 
 local function SkinName(r, g, b)
 	local L, C, h = ns.OKLCH(r, g, b)
-	if C < ACHROMATIC or C > 0.14 or (h >= 95 and h < 345) then return nil end
+	-- Natural skin sits between red-brown and yellow-brown. Pinker hues (night elf
+	-- lilac, below 5 degrees) and greens, blues and purples keep their color names.
+	if C < ACHROMATIC or C > 0.14 or h < 5 or h >= 95 then return nil end
 	local depth = "Dark"
 	for _, step in ipairs(DEPTH) do
 		if L >= step[1] then depth = step[2] break end
 	end
-	if h >= 345 or h < 45 then return depth .. ", cool" end
+	if h < 45 then return depth .. ", cool" end
 	-- Warm: a yellower hue, or a richer, more saturated golden tone.
 	if h >= 68 or (h >= 50 and C >= 0.085) then return depth .. ", warm" end
 	return depth
