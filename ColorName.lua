@@ -147,7 +147,7 @@ end
 --
 -- Colors that share a name first get the runner-up word from their vote
 -- ("Orange-brown", "Yellow-brown"). If that still doesn't tell them apart
--- they are compared with each other: "Brown (lighter)", "Brown (darker)".
+-- they are compared with each other: "Brown (L)", "Brown (D)".
 
 local TINT = {
 	red = "red", pink = "pink", orange = "orange", peach = "orange", yellow = "yellow", gold = "yellow",
@@ -170,16 +170,17 @@ local function Tinted(it)
 	end
 end
 
+-- Short marks: L = lighter, D = darker, M = more muted, V = more vivid.
 local LIGHT_WORDS = {
-	[2] = { "darker", "lighter" }, [3] = { "darker", nil, "lighter" },
-	[4] = { "darkest", "darker", "lighter", "lightest" },
+	[2] = { "D", "L" }, [3] = { "D", nil, "L" },
+	[4] = { "DD", "D", "L", "LL" },
 }
 local CHROMA_WORDS = {
-	[2] = { "muted", "vivid" }, [3] = { "muted", nil, "vivid" },
-	[4] = { "most muted", "muted", "vivid", "most vivid" },
+	[2] = { "M", "V" }, [3] = { "M", nil, "V" },
+	[4] = { "MM", "M", "V", "VV" },
 }
 
--- Gives items that share base a "(lighter)"/"(darker)" style suffix, by
+-- Gives items that share base an "(L)"/"(D)" style suffix, by
 -- whichever of lightness or colorfulness differs more between them.
 local function Relative(items, base)
 	local minL, maxL, minC, maxC = 1, 0, 1, 0
