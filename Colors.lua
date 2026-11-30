@@ -96,7 +96,7 @@ end
 -- title tag for the color currently picked.
 local function OnSetupOption(self, optionData)
 	if optionData and optionData.choices then
-		for id, name in pairs(ns.NameList(optionData.choices)) do
+		for id, name in pairs(ns.NameList(optionData.choices, optionData.name)) do
 			ns.listNames[id] = name
 		end
 	end

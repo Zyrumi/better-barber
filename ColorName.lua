@@ -41,6 +41,7 @@ end
 
 local K = 7 -- survey colors that vote
 local GREYS = { grey = true, black = true, white = true }
+local ACHROMATIC = 0.025 -- chroma below which a color reads as grey, white or black
 local points
 
 local function Points()
@@ -100,6 +101,18 @@ local function Describe(r, g, b)
 	local L, A, B = OKLab(r, g, b)
 	local C = sqrt(A * A + B * B)
 	local ranked = Vote(L, A, B)
+	-- Almost no color left: the survey is thin there and its votes are noise,
+	-- so these are named by lightness only.
+	if C < ACHROMATIC then
+		local fam, name = "grey", "Grey"
+		if L < 0.2 then fam, name = "black", "Black"
+		elseif L < 0.505 then name = "Dark grey"
+		elseif L >= 0.93 then fam, name = "white", "White"
+		elseif L > 0.766 then name = "Light grey" end
+		local d = { name = name, fam = fam, base = fam, ranked = ranked, L = L, C = C }
+		cache[key] = d
+		return d
+	end
 	local top = ranked[1] or { "grey", 1 }
 	local second = ranked[2]
 	local base = top[1]
@@ -145,7 +158,7 @@ local TINT = {
 -- name with the runner-up color word in front of its last word, or nil.
 local function Tinted(it)
 	-- Greys can get one too ("Blue-grey"); black and white can't.
-	if it.name:find("/", 1, true) or it.base:find("-", 1, true) or it.fam == "black" or it.fam == "white" then return nil end
+	if it.name:find("/", 1, true) or it.base:find("-", 1, true) or it.fam == "black" or it.fam == "white" or it.fam == "skin" then return nil end
 	local own = TINT[it.fam]
 	for i = 2, #it.ranked do
 		local tint = TINT[it.ranked[i][1]]
@@ -207,15 +220,49 @@ local function Groups(items)
 	return dups
 end
 
--- choices = one option's choice list. Returns choiceID -> name for the color choices.
-function ns.NameList(choices)
+---------------------------------------------------------------------------
+-- Skin colors get skin-tone words: how deep the tone is, plus "rosy" or
+-- "golden" when the undertone leans that way. Only natural tones; blue,
+-- green or grey skins keep their color names.
+
+local DEPTH = {
+	{ 0.86, "Pale" }, { 0.80, "Fair" }, { 0.72, "Light" }, { 0.62, "Medium" },
+	{ 0.55, "Tan" }, { 0.45, "Brown" }, { 0.35, "Dark brown" }, { 0, "Deep" },
+}
+
+local function SkinName(r, g, b)
+	local L, C, h = ns.OKLCH(r, g, b)
+	if C < ACHROMATIC or C > 0.14 or (h >= 95 and h < 345) then return nil end
+	local depth = "Deep"
+	for _, step in ipairs(DEPTH) do
+		if L >= step[1] then depth = step[2] break end
+	end
+	if h >= 345 or h < 45 then return depth .. ", rosy" end
+	-- Golden: a yellower hue, or a richer, more saturated warm tone.
+	if h >= 68 or (h >= 50 and C >= 0.085) then return depth .. ", golden" end
+	return depth
+end
+
+function ns.IsSkinOption(optionName)
+	return type(optionName) == "string" and optionName:lower():find("skin", 1, true) ~= nil
+end
+
+-- choices = one option's choice list, optionName = its title ("Skin Color").
+-- Returns choiceID -> name for the color choices.
+function ns.NameList(choices, optionName)
+	local skin = ns.IsSkinOption(optionName)
 	local items = {}
 	for index, choice in ipairs(choices or {}) do
 		local c1 = choice.swatchColor1 or choice.swatchColor2
 		if c1 and choice.id then
 			local d = Describe(c1:GetRGB())
-			items[#items + 1] = { id = choice.id, index = index, L = d.L, C = d.C, fam = d.fam, base = d.base,
+			local it = { id = choice.id, index = index, L = d.L, C = d.C, fam = d.fam, base = d.base,
 				ranked = d.ranked, name = ns.ChoiceColorName(choice) }
+			local tone = skin and not (choice.swatchColor1 and choice.swatchColor2) and SkinName(c1:GetRGB())
+			if tone then
+				it.name, it.fam, it.base = tone, "skin", tone
+			end
+			items[#items + 1] = it
 		end
 	end
 	-- Step 1: hue words for colors that share a name.

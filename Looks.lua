@@ -83,7 +83,7 @@ function ns.CardText(snap)
 		local index = option.currentChoiceIndex
 		local choice = index and option.choices[index]
 		if choice then
-			local extra = ns.NameList(option.choices)[choice.id] or (choice.name ~= "" and choice.name) or nil
+			local extra = ns.NameList(option.choices, option.name)[choice.id] or (choice.name ~= "" and choice.name) or nil
 			if extra then
 				lines[#lines + 1] = string.format("%s: %d %s", option.name, index, extra)
 			else
