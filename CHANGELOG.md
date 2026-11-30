@@ -1,9 +1,7 @@
-# Better Barber 1.0.0
+# Better Barber 1.0.1
 
-First release.
+Color names checked against every race's color lists in Forever.
 
-- Color names after every color in the barber shop's color lists, and the name of your current color next to each option's title. Names follow the XKCD color survey, skin colors use the emoji skin-tone scale, and no two colors in a list share a name.
-- Saved looks: save the look on screen and load it on any of your characters of the same race and body type.
-- Locks: lock an option and the dice leaves it alone.
-- Undo: step back one change at a time.
-- Look card: your look as copyable text with the numbers from each list.
+Fur, scales and other non-human skins keep color names for the whole list instead of mixing in skin-tone words, and night elf skin is named by its color. Swatches that look exactly the same, like the tauren fur patterns, share one name with a number ("Dark grey 1", "Dark grey 2", "Dark grey 3").
+
+Better names for in-between colors such as teal and green-blue troll skins, plain greys without stray color words, and near-white hair that now reads "White".
