@@ -221,25 +221,25 @@ local function Groups(items)
 end
 
 ---------------------------------------------------------------------------
--- Skin colors get skin-tone words: how deep the tone is, plus "rosy" or
--- "golden" when the undertone leans that way. Only natural tones; blue,
--- green or grey skins keep their color names.
+-- Skin colors get skin-tone words: the five steps of the emoji skin-tone scale
+-- (light to dark), plus "warm" or "cool" when the undertone leans golden or pink.
+-- The steps are spread over the range of skins in the game. Only natural tones;
+-- blue, green or grey skins keep their color names.
 
 local DEPTH = {
-	{ 0.86, "Pale" }, { 0.80, "Fair" }, { 0.72, "Light" }, { 0.62, "Medium" },
-	{ 0.55, "Tan" }, { 0.45, "Brown" }, { 0.35, "Dark brown" }, { 0, "Deep" },
+	{ 0.80, "Light" }, { 0.70, "Medium-light" }, { 0.60, "Medium" }, { 0.45, "Medium-dark" }, { 0, "Dark" },
 }
 
 local function SkinName(r, g, b)
 	local L, C, h = ns.OKLCH(r, g, b)
 	if C < ACHROMATIC or C > 0.14 or (h >= 95 and h < 345) then return nil end
-	local depth = "Deep"
+	local depth = "Dark"
 	for _, step in ipairs(DEPTH) do
 		if L >= step[1] then depth = step[2] break end
 	end
-	if h >= 345 or h < 45 then return depth .. ", rosy" end
-	-- Golden: a yellower hue, or a richer, more saturated warm tone.
-	if h >= 68 or (h >= 50 and C >= 0.085) then return depth .. ", golden" end
+	if h >= 345 or h < 45 then return depth .. ", cool" end
+	-- Warm: a yellower hue, or a richer, more saturated golden tone.
+	if h >= 68 or (h >= 50 and C >= 0.085) then return depth .. ", warm" end
 	return depth
 end
 
