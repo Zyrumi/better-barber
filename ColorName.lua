@@ -109,7 +109,7 @@ local function Describe(r, g, b)
 		elseif L < 0.505 then name = "Dark grey"
 		elseif L >= 0.93 then fam, name = "white", "White"
 		elseif L > 0.766 then name = "Light grey" end
-		local d = { name = name, fam = fam, base = fam, ranked = ranked, L = L, C = C }
+		local d = { name = name, fam = fam, base = fam, ranked = ranked, L = L, C = C, A = A, B = B }
 		cache[key] = d
 		return d
 	end
@@ -133,7 +133,7 @@ local function Describe(r, g, b)
 			tone = "Light "
 		end
 	end
-	local d = { name = tone ~= "" and (tone .. base) or Capital(base), fam = top[1], base = base, ranked = ranked, L = L, C = C }
+	local d = { name = tone ~= "" and (tone .. base) or Capital(base), fam = top[1], base = base, ranked = ranked, L = L, C = C, A = A, B = B }
 	cache[key] = d
 	return d
 end
@@ -203,6 +203,31 @@ local function Relative(items, base)
 	end
 end
 
+local SAME = 0.015 -- OKLab distance below which two swatches look the same
+
+-- Splits a group into sets of swatches that look the same, in list order.
+local function SameSets(group)
+	local sorted = {}
+	for _, it in ipairs(group) do sorted[#sorted + 1] = it end
+	table.sort(sorted, function(a, b) return a.index < b.index end)
+	local sets = {}
+	for _, it in ipairs(sorted) do
+		local home
+		for _, set in ipairs(sets) do
+			local f = set[1]
+			if not home and sqrt((f.L - it.L) ^ 2 + (f.A - it.A) ^ 2 + (f.B - it.B) ^ 2) < SAME then
+				home = set
+			end
+		end
+		if home then
+			home[#home + 1] = it
+		else
+			sets[#sets + 1] = { it }
+		end
+	end
+	return sets
+end
+
 local function Groups(items)
 	local byName, order = {}, {}
 	for _, it in ipairs(items) do
@@ -243,6 +268,8 @@ local function SkinName(r, g, b)
 	return depth
 end
 
+local SKIN_SHARE = 0.6 -- share of natural tones that makes a list a skin list
+
 function ns.IsSkinOption(optionName)
 	return type(optionName) == "string" and optionName:lower():find("skin", 1, true) ~= nil
 end
@@ -256,13 +283,24 @@ function ns.NameList(choices, optionName)
 		local c1 = choice.swatchColor1 or choice.swatchColor2
 		if c1 and choice.id then
 			local d = Describe(c1:GetRGB())
-			local it = { id = choice.id, index = index, L = d.L, C = d.C, fam = d.fam, base = d.base,
+			local it = { id = choice.id, index = index, L = d.L, C = d.C, A = d.A, B = d.B, fam = d.fam, base = d.base,
 				ranked = d.ranked, name = ns.ChoiceColorName(choice) }
-			local tone = skin and not (choice.swatchColor1 and choice.swatchColor2) and SkinName(c1:GetRGB())
-			if tone then
-				it.name, it.fam, it.base = tone, "skin", tone
-			end
+			it.tone = skin and not (choice.swatchColor1 and choice.swatchColor2) and SkinName(c1:GetRGB()) or nil
 			items[#items + 1] = it
+		end
+	end
+	-- Skin-tone words only when most of the list is natural skin tones (humans,
+	-- elves). Fur, scales or bark (tauren, trolls, undead) keep color names
+	-- throughout, so one list never mixes the two kinds of words.
+	local natural = 0
+	for _, it in ipairs(items) do
+		if it.tone then natural = natural + 1 end
+	end
+	if natural > 0 and natural >= SKIN_SHARE * #items then
+		for _, it in ipairs(items) do
+			if it.tone then
+				it.name, it.fam, it.base = it.tone, "skin", it.tone
+			end
 		end
 	end
 	-- Step 1: hue words for colors that share a name.
@@ -280,12 +318,27 @@ function ns.NameList(choices, optionName)
 			for i, it in ipairs(group) do it.name = tinted[i] end
 		end
 	end
-	-- Step 2: whatever still matches is compared within its group.
+	-- Step 2: whatever still matches is compared within its group. Swatches that
+	-- look the same (tauren fur comes in sets of three) share their name plus a
+	-- number, "Dark grey 1", "Dark grey 2", instead of a difference nobody can see.
 	for _ = 1, 3 do
 		local dups = Groups(items)
 		if #dups == 0 then break end
 		for _, group in ipairs(dups) do
-			Relative(group, group[1].name)
+			local sets = SameSets(group)
+			if #sets > 1 then
+				local leads = {}
+				for _, set in ipairs(sets) do leads[#leads + 1] = set[1] end
+				Relative(leads, group[1].name)
+				for _, set in ipairs(sets) do
+					for _, it in ipairs(set) do it.name = set[1].name end
+				end
+			end
+			for _, set in ipairs(sets) do
+				if #set > 1 then
+					for k, it in ipairs(set) do it.name = it.name .. " " .. k end
+				end
+			end
 		end
 	end
 	local names = {}
