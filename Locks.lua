@@ -18,7 +18,7 @@ function ns.SetLocked(optionID, locked)
 	end
 end
 
-local function Tooltip(button)
+local function Tooltip()
 	if GetAppropriateTooltip then
 		return GetAppropriateTooltip()
 	end
@@ -29,8 +29,6 @@ end
 -- differ in size and brightness, not color. The tooltip says which in words.
 local function Refresh(button)
 	local locked = ns.IsLocked(button.optionID)
-	button.icon:ClearAllPoints()
-	button.icon:SetPoint("CENTER")
 	if locked then
 		button.icon:SetSize(20, 20)
 		button.icon:SetAlpha(1)
@@ -42,7 +40,7 @@ local function Refresh(button)
 end
 
 local function ShowTip(button)
-	local tip = Tooltip(button)
+	local tip = Tooltip()
 	tip:SetOwner(button, "ANCHOR_RIGHT")
 	tip:SetText(ns.IsLocked(button.optionID) and LOCKED_TEXT or UNLOCKED_TEXT, 1, 1, 1, 1, true)
 	tip:Show()
@@ -66,9 +64,10 @@ local function OnSetupOption(self, optionData)
 		button:SetPoint("BOTTOMRIGHT", self.IncrementButton, "TOPRIGHT", -2, 4)
 		button.icon = button:CreateTexture(nil, "ARTWORK")
 		button.icon:SetAtlas(LOCK_ATLAS)
+		button.icon:SetPoint("CENTER")
 		button:SetScript("OnClick", OnClick)
 		button:SetScript("OnEnter", ShowTip)
-		button:SetScript("OnLeave", function(b) Tooltip(b):Hide() end)
+		button:SetScript("OnLeave", function() Tooltip():Hide() end)
 		self.bbLock = button
 	end
 	button.optionID = optionData.id

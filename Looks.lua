@@ -284,11 +284,16 @@ ns.OnBarberUI(function()
 	delete:SetScript("OnClick", function(self)
 		if not ui.selected then return end
 		if not self.confirm then
-			self.confirm = true
+			-- Each "Click again" gets its own token, so an older timer can't
+			-- cancel a newer confirmation.
+			local token = {}
+			self.confirm = token
 			self:SetText("Click again")
 			C_Timer.After(3, function()
-				self.confirm = nil
-				self:SetText("Delete")
+				if self.confirm == token then
+					self.confirm = nil
+					self:SetText("Delete")
+				end
 			end)
 			return
 		end
